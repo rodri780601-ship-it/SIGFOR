@@ -251,22 +251,42 @@ function notificar(sol, datos) {
 
 /* ---------- Usuarios externos: acceso a la información ---------- */
 const esExterno = (u = USUARIO) => !!u && ['PR', 'CO'].includes(u.rol);
-const prediosDe = u => DB.predios.filter(p => (u.predios || []).includes(p.id));
-const propietarioDe = pid => USUARIOS.find(u => u.rol === 'PR' && u.predios.includes(pid)) || null;
+/* Propiedad: los predios de la cuenta (demostración) y las fichas que el propietario creó (predio.propietarioId) */
+const esDueno = (u, pid) => !!u && u.rol === 'PR' && ((u.predios || []).includes(pid) || (predio(pid) || {}).propietarioId === u.id);
+const prediosDe = u => DB.predios.filter(p => esDueno(u, p.id));
+const propietarioDe = pid => USUARIOS.find(u => esDueno(u, pid)) || null;
 const oficinaDePredio = p => `Oficina Provincial ${p.provincia}`;
 
 function puedeVerPredio(pid) {
-  if (USUARIO.rol === 'PR') return (USUARIO.predios || []).includes(pid);
+  if (USUARIO.rol === 'PR') return esDueno(USUARIO, pid);
   if (USUARIO.rol === 'CO') return !!ticketDeAcceso(USUARIO.id, pid);
   return true;
 }
 /* El propietario entra al expediente solo con resolución firmada, y únicamente a TABS_PROPIETARIO */
 function puedeVerSolicitud(sol) {
-  if (USUARIO.rol === 'PR') return (USUARIO.predios || []).includes(sol.predioId) && !!sol.resolucion;
+  if (USUARIO.rol === 'PR') return esDueno(USUARIO, sol.predioId) && !!sol.resolucion;
   return USUARIO.rol !== 'CO';
 }
 function puedeVerProyecto(pry) {
   return pry.consultorId === USUARIO.id || pry.propietarioId === USUARIO.id;
+}
+
+/* Ficha predial nueva declarada por el propietario. Rechaza roles repetidos y superposición con otras fichas */
+function crearPredioPropietario(d) {
+  if (USUARIO.rol !== 'PR') throw new Error('Solo un propietario puede crear su ficha predial.');
+  const roles = d.rol.split(/[,;]/).map(s => s.trim()).filter(Boolean);
+  if (!d.nombre || !roles.length || !d.comuna || !d.region) throw new Error('Indique nombre, rol, región y comuna del predio.');
+  const ex = predioPorRol(roles);
+  if (ex) throw new Error(`El rol ${ex.rol} ya tiene ficha predial. Si es suyo, pida a CONAF que la asocie a su cuenta.`);
+  const g = turf.feature(d.geom, {}), ha = haDe(g);
+  if (!(ha > 0)) throw new Error('El límite predial no tiene superficie.');
+  const sup = DB.predios.map(p => ({ p, ha: interHa(g, p.geom) })).find(x => x.ha > Math.max(0.5, ha * 0.02));
+  if (sup) throw new Error(`El límite se superpone ${fmt(sup.ha)} ha con otra ficha predial (rol ${sup.p.rol}). Revise el archivo o contacte a CONAF.`);
+  let n = DB.predios.length + 1; while (predio('P' + String(n).padStart(2, '0'))) n++;
+  const np = { id: 'P' + String(n).padStart(2, '0'), nombre: d.nombre.toUpperCase(), rol: roles.join(', '), region: d.region, provincia: d.provincia || provinciaDe(d.comuna), comuna: comunaOficial(d.comuna), geom: g, supSIG: ha,
+    precipitacion: +d.precipitacion || 0, cursos: d.cursos || turf.featureCollection([]), celdas: [], cbr: d.cbr, propietarioId: USUARIO.id, origen: 'propietario', creada: new Date().toISOString() };
+  DB.predios.push(np); guardar();
+  return np;
 }
 
 /* ---------- Tickets: autorización del propietario al consultor ---------- */

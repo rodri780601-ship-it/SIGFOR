@@ -29,13 +29,14 @@ function vistaBandejaPropietario(main) {
     <section class="sec-box sec-pry"><h2>📝 Proyectos de plan de manejo</h2>
       ${porRevisar ? `<div class="alert warn">Tiene <b>${porRevisar}</b> proyecto(s) esperando su revisión.</div>` : ''}
       ${tablaProyectos(proyectos, 'Consultor', 'Aún no hay proyectos en sus predios.')}</section>
-    <section class="sec-box sec-map mt"><h2>🌲 Mis predios</h2><div class="tbl-wrap"><table class="grid clickable"><thead><tr><th>Predio</th><th>Comuna</th><th>Rol</th><th class="num">Sup. SIG (ha)</th><th>Última solicitud</th><th>Tickets vigentes</th><th></th></tr></thead><tbody>
-      ${predios.map(p => { const s = ultimaSolicitud(p.id); return `<tr data-href="#predio/${p.id}"><td><a href="#predio/${p.id}"><b>${esc(p.nombre)}</b></a></td><td>${esc(p.comuna)}</td><td>${esc(p.rol)}</td><td class="num">${fmt(p.supSIG)}</td>
+    <section class="sec-box sec-map mt"><div class="sec-head"><h2>🌲 Mis predios</h2><button class="btn sm" id="pr-nuevo" type="button">+ Crear predio</button></div><div class="tbl-wrap"><table class="grid clickable"><thead><tr><th>Predio</th><th>Comuna</th><th>Rol</th><th class="num">Sup. SIG (ha)</th><th>Última solicitud</th><th>Tickets vigentes</th><th></th></tr></thead><tbody>
+      ${predios.map(p => { const s = ultimaSolicitud(p.id); return `<tr data-href="#predio/${p.id}"><td><a href="#predio/${p.id}"><b>${esc(p.nombre)}</b></a>${p.origen === 'propietario' ? ' <span class="chip warn" title="Datos declarados por el propietario; CONAF los verifica al recibir una solicitud">Declarado</span>' : ''}</td><td>${esc(p.comuna)}</td><td>${esc(p.rol)}</td><td class="num">${fmt(p.supSIG)}</td>
         <td>${s ? `${esc(s.id)} ${chipEstado(s)}` : '<span class="muted">Sin solicitudes</span>'}</td><td class="num">${tickets.filter(t => t.predioId === p.id && ticketVigente(t)).length}</td>
         <td><button class="btn sm ghost" data-ticket="${p.id}">Crear ticket</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="empty-row">No tiene predios asociados a su cuenta.</td></tr>'}</tbody></table></div></section>
     <section class="sec-box sec-tk mt"><h2>🎫 Tickets emitidos</h2>${tablaTicketsPropietario(tickets)}</section>`;
   bindFilas(main);
   bindTickets(main);
+  $('#pr-nuevo', main).addEventListener('click', dialogoNuevoPredio);
 }
 function tablaTicketsPropietario(tickets, conPredio = true) {
   return `<div class="tbl-wrap"><table class="grid"><thead><tr><th>Código</th>${conPredio ? '<th>Predio</th>' : ''}<th>Consultor</th><th>Emitido</th><th>Vigente hasta</th><th>Estado</th><th></th></tr></thead><tbody>
@@ -79,6 +80,37 @@ async function dialogoTicket(predioId) {
   if (cp) cp.addEventListener('click', async () => { try { await navigator.clipboard.writeText(t.codigo); toast('Código copiado', 'ok'); } catch (e) { toast('No se pudo copiar; selecciónelo manualmente', 'warn'); } });
   await r;
   rerender();
+}
+
+const REGIONES = ['Arica y Parinacota', 'Tarapacá', 'Antofagasta', 'Atacama', 'Coquimbo', 'Valparaíso', 'Metropolitana de Santiago', "Libertador General Bernardo O'Higgins", 'Maule', 'Ñuble', 'Biobío', 'La Araucanía', 'Los Ríos', 'Los Lagos', 'Aysén del General Carlos Ibáñez del Campo', 'Magallanes y de la Antártica Chilena'];
+/* El propietario crea la ficha de un predio suyo: datos del predio, inscripción y límite georreferenciado */
+async function dialogoNuevoPredio() {
+  const r = modal({ titulo: 'Crear ficha predial', ancho: 680, html: `<p class="hint">Registre un predio de su propiedad. Con la ficha podrá emitir tickets a un consultor. CONAF verifica los datos cuando recibe una solicitud.</p>
+    <div class="fgrid"><label class="span2">Nombre del predio<input id="np-nom"></label><label>Rol de avalúo (si son varios, sepárelos con coma)<input id="np-rol" placeholder="123-45"></label>
+      <label>Región<select id="np-reg">${REGIONES.map(x => `<option ${x === 'Los Ríos' ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+      <label>Comuna<input id="np-com" list="np-comunas"><datalist id="np-comunas">${Object.keys(PROVINCIA_DE_COMUNA).map(c => `<option value="${esc(c)}">`).join('')}</datalist></label><label>Provincia<input id="np-prov" placeholder="Se completa en Los Ríos"></label>
+      <label>Inscrito a fojas<input id="np-fojas"></label><label>N°<input id="np-num"></label><label>Año<input id="np-anio" type="number" min="1850" max="${new Date().getFullYear()}"></label><label>Conservador de Bienes Raíces de<input id="np-cbr"></label>
+      <label>Precipitación media (mm/año, opcional)<input id="np-pp" type="number" min="0"></label><span></span>
+      <label class="span2">Límite predial (.zip con shapefile, .geojson o .kml)<input id="np-file" type="file" accept=".zip,.geojson,.json,.kml"></label>
+      <label class="span2">Cursos de agua (opcional, líneas)<input id="np-cur" type="file" accept=".zip,.geojson,.json,.kml"></label>
+      <label class="span2">Sistema de coordenadas de los archivos ${selSRC('np-src')}</label></div><p class="login-err" id="np-err" role="alert"></p>`,
+    botones: [{ txt: 'Cancelar' }, { txt: 'Crear ficha predial', valor: bg => bg }] });
+  const bg = $$('.modal-bg').pop();
+  $('#np-com', bg).addEventListener('change', e => { if ($('#np-reg', bg).value === 'Los Ríos' && PROVINCIA_DE_COMUNA[comunaOficial(e.target.value)]) $('#np-prov', bg).value = provinciaDe(e.target.value); });
+  const v = await r;
+  if (!v) return;
+  const val = id => $(id, v).value.trim(), f = $('#np-file', v).files[0], fc = $('#np-cur', v).files[0];
+  try {
+    if (!f) throw new Error('Adjunte el archivo con el límite predial.');
+    const { fc: lim } = await cargarCapa(f, val('#np-src'), 'poligono');
+    let g = lim.features[0]; for (let k = 1; k < lim.features.length; k++) g = turf.union(g, lim.features[k]) || g;
+    let cursos = null;
+    if (fc) { const { fc: c } = await cargarCapa(fc, val('#np-src'), 'linea'); cursos = turf.featureCollection(c.features.map(x => turf.feature(x.geometry, { nombre: x.properties.nombre || x.properties.name || 'Curso de agua', seccion: 'entre02y05', permanente: true }))); }
+    const p = crearPredioPropietario({ nombre: val('#np-nom'), rol: val('#np-rol'), region: val('#np-reg'), comuna: val('#np-com'), provincia: val('#np-prov'), precipitacion: val('#np-pp'), geom: g.geometry, cursos,
+      cbr: { fojas: val('#np-fojas') || '—', numero: val('#np-num') || '—', anio: val('#np-anio') || '—', conservador: val('#np-cbr') || '—' } });
+    toast(`Ficha predial creada: ${p.nombre}, ${fmt(p.supSIG)} ha`, 'ok');
+    location.hash = `#predio/${p.id}`;
+  } catch (e) { toast(e.message, 'error'); }
 }
 
 /* ---------------- Bandeja del consultor ---------------- */

@@ -73,6 +73,8 @@ Antes de la recepción, un plan puede nacer fuera de CONAF:
 5. **Revisión.** El consultor envía el proyecto al propietario, que puede devolverlo con observaciones o enviarlo a CONAF.
 6. **Recepción.** Al enviarlo nace la solicitud en estado *En recepción*, en la bandeja de la secretaría técnica. El plazo legal corre desde su ingreso.
 
+En *Mi bandeja*, el propietario puede **crear la ficha de un predio suyo** con «+ Crear predio»: nombre, rol, comuna, inscripción en el CBR y el límite en shapefile (.zip), GeoJSON o KML, más los cursos de agua si los tiene. El sistema rechaza un rol que ya tenga ficha y un límite que se superponga con otra. La ficha queda marcada como «Declarado» hasta que CONAF la verifique al recibir una solicitud.
+
 En su ficha predial, el propietario tiene dos vistas del historial: **Planes con resolución firmada**, desde donde abre solo la resolución y el formulario, y **Solicitudes en evaluación**, con la línea de tiempo de la etapa, el plazo legal y los requerimientos pendientes, sin acceso a documentos ni informes.
 
 Los proyectos se guardan en `DB.proyectos`, separados de las solicitudes, de modo que CONAF no ve borradores. En la maqueta el envío del código es un correo simulado, visible en la bandeja del consultor, y los permisos se aplican solo en el navegador: en producción deben validarse en el servidor.
